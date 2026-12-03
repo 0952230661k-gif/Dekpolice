@@ -11,7 +11,7 @@ function adminPanelEmbed() {
     .setTitle("🛠️ แผงควบคุมแอดมิน")
     .setDescription(
       "ห้องนี้จำกัดเฉพาะแอดมิน — กดปุ่มด้านล่างแทนการพิมพ์คำสั่ง /\n\n" +
-        "**ข้อมูล:** 📋 คนเข้าเวรตอนนี้ / 📊 สรุปสัปดาห์นี้\n" +
+        "**ข้อมูล:** 📋 คนเข้าเวรตอนนี้ / 📊 สรุปสัปดาห์นี้ / 📅 สรุปเดือนนี้ (ชื่อ, Discord ID, Steam Hex, ชั่วโมงรายสัปดาห์ + ไฟล์ Excel)\n" +
         "**จัดการชั่วโมง/เวลา:** ➕ เพิ่ม / ➖ ลด / ✏️ แก้เวลา / 🧹 ล้างสถานะเวร\n" +
         "**จัดการสมาชิก:** 🆕 เพิ่มสมาชิก / 🎖️ แก้ไขตำแหน่ง / ✏️ แก้ไขชื่อ / 🗑️ ลบสมาชิก\n" +
         "**สตอรี่อุ้ม (เวลาแยก ใช้กับเคสอุ้มห่อเท่านั้น):** 🔑 เปิด OTP (สุ่ม/ตั้งเอง) / 🔒 ปิด OTP / 🎬 จบสตอรี่ (ออกทุกคน) / 🎭 คนในสตอรี่ / 📈 สรุปเวลาสตอรี่\n" +
@@ -24,7 +24,8 @@ function adminPanelEmbed() {
 function adminPanelRows() {
   const rowInfo = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId("ap_onduty").setLabel("คนเข้าเวรตอนนี้").setEmoji("📋").setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId("ap_summary").setLabel("สรุปสัปดาห์นี้").setEmoji("📊").setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId("ap_summary").setLabel("สรุปสัปดาห์นี้").setEmoji("📊").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("ap_monthly").setLabel("สรุปเดือนนี้").setEmoji("📅").setStyle(ButtonStyle.Primary)
   );
 
   const rowHours = new ActionRowBuilder().addComponents(

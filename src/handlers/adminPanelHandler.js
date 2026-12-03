@@ -7,6 +7,7 @@ const roster = require("../utils/roster");
 const panel = require("../utils/panel");
 const weeklyReset = require("../utils/weeklyReset");
 const weeklySummary = require("../utils/weeklySummary");
+const monthlyReport = require("../utils/monthlyReport");
 const storyHandler = require("./storyHandler");
 const config = require("../../config.json");
 const { sendLog, isAdmin } = require("../utils/permissions");
@@ -197,6 +198,11 @@ async function handleModalCutDuty(interaction) {
   await panel.refreshPanel(interaction.client);
 }
 
+async function handleMonthly(interaction) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await monthlyReport.replyToAdmin(interaction, null);
+}
+
 async function handleSummary(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   await weeklySummary.run(interaction);
@@ -369,6 +375,7 @@ async function handleButton(interaction) {
   if (id.startsWith("ap_story_")) return storyHandler.handleAdminButton(interaction);
   if (id === "ap_onduty") return handleOnDuty(interaction);
   if (id === "ap_summary") return handleSummary(interaction);
+  if (id === "ap_monthly") return handleMonthly(interaction);
   if (id === "ap_cutduty") return handleCutDuty(interaction);
   if (id === "ap_cutduty_all") return handleCutDutyAll(interaction);
   if (id === "ap_postdutypanel") return handlePostDutyPanel(interaction);

@@ -8,6 +8,7 @@ const { sendLog } = require("./permissions");
 const caseStats = require("./caseStats");
 const story = require("./story");
 const { EmbedBuilder } = require("discord.js");
+const monthlyReport = require("./monthlyReport");
 
 /**
  * ตัดรอบเวรรายสัปดาห์อัตโนมัติ
@@ -227,6 +228,23 @@ async function dailyCutIfDue(client) {
   await runDailyCut(client, slot);
 }
 
+// ---------- สรุปชั่วโมงรายเดือนอัตโนมัติ: วันที่ 1 ของเดือนใหม่ เวลา 06:10 น. (หลังตัดออกเวรรอบ 06:00) ----------
+const KEY_MONTHLY = "monthly_report_last"; // เดือนล่าสุดที่ส่งสรุปแล้ว เช่น "2026-12"
+const MONTHLY_HOUR = 6;
+const MONTHLY_MINUTE = 10;
+
+async function monthlyIfDue(client) {
+  const n = time.now();
+  const dueAt = n.startOf("month").hour(MONTHLY_HOUR).minute(MONTHLY_MINUTE);
+  if (n.isBefore(dueAt)) return;
+  const prev = n.startOf("month").subtract(1, "month");
+  const prevKey = prev.format("YYYY-MM");
+  if ((await db.getState(KEY_MONTHLY)) === prevKey) return;
+  await db.setState(KEY_MONTHLY, prevKey); // บันทึกก่อนส่ง กันส่งซ้ำถ้ามี tick ซ้อน/รีสตาร์ท
+  const ok = await monthlyReport.post(client, prev.year(), prev.month() + 1, { auto: true });
+  console.log(`[สรุปเดือน] ส่งสรุปเดือน ${prevKey} ${ok ? "สำเร็จ" : "ไม่สำเร็จ (ยังไม่ได้ตั้งห้อง หรือส่งไม่ได้) — ใช้ /สรุปเดือน เดือน:" + prevKey + " ส่งเองได้"}`);
+}
+
 async function tick(client) {
   if (running) return;
   running = true;
@@ -253,6 +271,7 @@ async function tick(client) {
 
     await resumeIfDue(client);
     await dailyCutIfDue(client);
+    await monthlyIfDue(client);
   } catch (err) {
     console.error("[ตัดรอบอัตโนมัติ] เกิดข้อผิดพลาด:", err);
   } finally {
@@ -269,6 +288,10 @@ async function start(client) {
   if (!(await db.getState(KEY_DAILY)) && dailyTimes().length > 0) {
     const slot = latestDailySlot(time.now());
     if (slot) await db.setState(KEY_DAILY, slot.toISOString());
+  }
+  // ครั้งแรกที่ deploy: ถือว่าสรุปเดือนก่อนหน้าส่งไปแล้ว (ไม่ส่งย้อนหลังตอนเพิ่งอัปเดตบอท — ข้อมูลรายวันเริ่มเก็บตั้งแต่เวอร์ชันนี้)
+  if (!(await db.getState(KEY_MONTHLY))) {
+    await db.setState(KEY_MONTHLY, time.now().startOf("month").subtract(1, "month").format("YYYY-MM"));
   }
   await tick(client);
   setInterval(() => tick(client), TICK_MS);

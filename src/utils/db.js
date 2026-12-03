@@ -137,6 +137,17 @@ const SCHEMA_STATEMENTS = [
     status TEXT DEFAULT 'open',
     closed_at TEXT
   )`,
+  // เก็บรอบเวรที่ปิดแล้ว (ออกเวร/ปรับเพิ่ม/ปรับลด) ก่อนถูกลบตอนเคลียร์รายสัปดาห์ — ไว้ทำสรุปรายเดือนแยกตามวันที่
+  `CREATE TABLE IF NOT EXISTS duty_archive (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    src_id INTEGER UNIQUE,
+    discord_id TEXT,
+    name TEXT,
+    ref_date TEXT,
+    hours REAL,
+    status TEXT,
+    archived_at TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS story_panel (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     channel_id TEXT,
@@ -452,10 +463,69 @@ async function cutOpenDuty(discordIds = null, note = null) {
  * จะไม่ลบแถวที่ยังมีสถานะ "เข้าเวร" (กำลังเข้าเวรค้างอยู่) เพื่อกันข้อมูลกะที่ทำงานอยู่หาย
  * ใช้กับระบบเคลียร์ฐานข้อมูลรายสัปดาห์แบบแอดมินสั่งเอง — คืนค่าจำนวนแถวที่ถูกลบ
  */
+/** ชั่วโมงที่นับเข้ายอดเวร: ออกเวร / ปรับเพิ่ม / ปรับลด (แถวอื่น เช่น "ล้างแล้ว (แอดมิน)" ไม่นับ) */
+function isCountedStatus(status) {
+  const st = String(status || "");
+  return st === "ออกเวร" || st.startsWith("ปรับเพิ่ม") || st.startsWith("ปรับลด");
+}
+
+/** วันที่อ้างอิงของแถวเวร (YYYY-MM-DD เวลาไทย): ใช้เวลาเข้าเวร ถ้าเป็นแถวปรับชั่วโมงใช้คอลัมน์ date */
+function dutyRefDate(row) {
+  const time = require("./time");
+  const ref = row.checkIn && row.checkIn !== "-" ? row.checkIn : row.date;
+  return ref ? time.toTz(ref).format("YYYY-MM-DD") : null;
+}
+
+/**
+ * ลบแถวเวรที่ปิดรายการแล้วออกจาก duty_log — แต่ก่อนลบจะคัดลอกแถวที่นับชั่วโมงไปเก็บใน duty_archive
+ * (ทำใน transaction เดียว ถ้าพังกลางทางจะไม่มีทั้งลบและเก็บครึ่งๆ กลางๆ) เพื่อใช้ทำสรุปรายเดือน
+ */
 async function clearClosedDutyLogs() {
   await ready;
-  const result = await client.execute("DELETE FROM duty_log WHERE status != 'เข้าเวร'");
-  return Number(result.rowsAffected) || 0;
+  const { rows } = await client.execute("SELECT * FROM duty_log WHERE status != 'เข้าเวร'");
+  const archivedAt = new Date().toISOString();
+  const stmts = [];
+  for (const raw of rows) {
+    const row = rowToDuty(raw);
+    if (!isCountedStatus(row.status)) continue;
+    const refDate = dutyRefDate(row);
+    if (!refDate) continue;
+    stmts.push({
+      sql: `INSERT OR IGNORE INTO duty_archive (src_id, discord_id, name, ref_date, hours, status, archived_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [row._rowNumber, row.discordId, row.name, refDate, parseFloat(row.hours) || 0, row.status, archivedAt],
+    });
+  }
+  stmts.push("DELETE FROM duty_log WHERE status != 'เข้าเวร'");
+  const results = await client.batch(stmts, "write");
+  return Number(results[results.length - 1].rowsAffected) || 0;
+}
+
+/** รอบเวรที่เก็บถาวรแล้ว (duty_archive) ในช่วงวันที่ YYYY-MM-DD ถึง YYYY-MM-DD (รวมปลายทั้งสองฝั่ง) */
+async function getArchivedDutyBetween(startDate, endDate) {
+  await ready;
+  const { rows } = await client.execute({
+    sql: "SELECT discord_id, name, ref_date, hours, status FROM duty_archive WHERE ref_date >= ? AND ref_date <= ?",
+    args: [startDate, endDate],
+  });
+  return rows.map((r) => ({
+    discordId: r.discord_id,
+    name: r.name,
+    refDate: r.ref_date,
+    hours: Number(r.hours) || 0,
+    status: r.status,
+  }));
+}
+
+/** Steam Hex ล่าสุดของแต่ละคนจากใบสมัคร (discordId → steamHex) — เก็บอยู่ในตาราง applications เท่านั้น */
+async function getSteamHexMap() {
+  await ready;
+  const { rows } = await client.execute(
+    "SELECT discord_id, steam_hex FROM applications WHERE steam_hex IS NOT NULL AND steam_hex != '' ORDER BY id"
+  );
+  const map = new Map();
+  for (const r of rows) map.set(r.discord_id, r.steam_hex); // แถวหลังสุดทับ = ใบสมัครล่าสุด
+  return map;
 }
 
 async function editDutyTime(rowNumber, checkInIso, checkOutIso, hours) {
@@ -1060,6 +1130,10 @@ module.exports = {
   setAfkSince,
   findMember,
   addMember,
+  getArchivedDutyBetween,
+  getSteamHexMap,
+  isCountedStatus,
+  dutyRefDate,
   getAllMembers,
   updateMemberPosition,
   updateMemberName,
