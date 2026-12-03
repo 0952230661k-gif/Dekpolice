@@ -18,6 +18,7 @@ module.exports = {
 
     const logs = await db.getDutyLogs(interaction.user.id);
     const summary = time.summarizeLogs(logs);
+    summary.hoursMonth += await db.getArchivedMonthHours(interaction.user.id); // รวมรอบที่เคลียร์รายสัปดาห์ไปแล้ว เริ่ม 0 ใหม่ทุกต้นเดือน
 
     await interaction.editReply({
       embeds: [embeds.hoursEmbed({ gameName: member.gameName, ...summary })],

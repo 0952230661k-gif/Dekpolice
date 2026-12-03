@@ -551,6 +551,22 @@ async function getArchivedDutyBetween(startDate, endDate) {
   }));
 }
 
+/**
+ * ชั่วโมงสะสมของ "เดือนนี้" ที่ถูกย้ายเข้า duty_archive แล้ว (รอบสัปดาห์ที่เคลียร์ไปแล้ว) ของสมาชิกคนเดียว
+ * ใช้บวกกับยอดใน duty_log เพื่อให้ "สะสมเดือนนี้" ไม่หายทุกครั้งที่เคลียร์รายสัปดาห์ และเริ่มนับ 0 ใหม่ทุกวันที่ 1
+ */
+async function getArchivedMonthHours(discordId) {
+  const time = require("./time");
+  const n = time.now();
+  const start = n.startOf("month").format("YYYY-MM-DD");
+  const end = n.endOf("month").format("YYYY-MM-DD");
+  let total = 0;
+  for (const r of await getArchivedDutyBetween(start, end)) {
+    if (r.discordId === discordId) total += r.hours;
+  }
+  return Math.round(total * 1000000) / 1000000;
+}
+
 /** Steam Hex ล่าสุดของแต่ละคนจากใบสมัคร (discordId → steamHex) — เก็บอยู่ในตาราง applications เท่านั้น */
 async function getSteamHexMap() {
   await ready;
@@ -1166,6 +1182,7 @@ module.exports = {
   addMember,
   setMemberSteam,
   getArchivedDutyBetween,
+  getArchivedMonthHours,
   getSteamHexMap,
   isCountedStatus,
   dutyRefDate,

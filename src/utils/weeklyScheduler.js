@@ -228,6 +228,42 @@ async function dailyCutIfDue(client) {
   await runDailyCut(client, slot);
 }
 
+// ---------- ตัดรอบรายเดือน (ชุดที่ 2 ต่อจากรอบรายสัปดาห์) ----------
+// 23:59 น. วันสุดท้ายของเดือน: ปิดเวรที่ค้างอยู่ทุกคน ณ 23:59:00 (นับเป็นของเดือนเก่า) แล้วเปิดต่อให้ 00:00 วันที่ 1 (นับเป็นของเดือนใหม่)
+// จากนั้น 00:00 วันที่ 1 บอทส่งสรุปเดือนเข้าห้อง "สรุปเดือน" (monthlyIfDue ด้านล่าง) — ยอดครบเพราะไม่มีกะค้างข้ามเดือน
+// ถ้าวันสุดท้ายของเดือนตรงกับวันอาทิตย์ จะตัดพร้อมรอบสัปดาห์ (รวมรายชื่อเปิดต่อเข้าด้วยกัน ไม่ซ้ำคน)
+const KEY_MCUT = "monthly_autocut_done"; // เดือนล่าสุดที่ตัดรอบแล้ว เช่น "2026-12"
+
+function monthlyCutTimeOf(d) {
+  return d.endOf("month").startOf("day").hour(CUT_HOUR).minute(CUT_MINUTE).second(0).millisecond(0);
+}
+
+async function runMonthlyCut(client, cutAt) {
+  const monthKey = cutAt.format("YYYY-MM");
+  const resumeAt = cutAt.add(1, "day").startOf("day"); // วันที่ 1 00:00:00
+  const carried = await cutOpenSessions(cutAt, "ตัดรอบเดือนอัตโนมัติ 23:59 (เปิดเวรต่อ 00:00)");
+
+  // รวมกับรายชื่อเปิดต่อของรอบสัปดาห์ (ถ้าตัดพร้อมกัน) เพื่อไม่ให้ทับกัน
+  let members = carried;
+  const raw = await db.getState(KEY_RESUME);
+  if (raw) {
+    try {
+      const old = JSON.parse(raw);
+      if (old && old.resumeAt && time.toTz(old.resumeAt).valueOf() === resumeAt.valueOf()) {
+        const ids = new Set(carried.map((c) => c.discordId));
+        members = [...carried, ...(old.members || []).filter((m) => !ids.has(m.discordId))];
+      }
+    } catch {
+      /* ข้อมูลเก่าเสีย → ใช้รายชื่อใหม่ */
+    }
+  }
+  await db.setState(KEY_RESUME, JSON.stringify({ resumeAt: resumeAt.toISOString(), members }));
+  await db.setState(KEY_MCUT, monthKey);
+
+  await panel.refreshPanel(client).catch(() => {});
+  console.log(`[ตัดรอบเดือน] ${monthKey} — ตัดเวรค้าง ${carried.length} คน รอเปิดต่อ ${resumeAt.format("DD/MM HH:mm")}`);
+}
+
 // ---------- สรุปชั่วโมงรายเดือนอัตโนมัติ: วันที่ 1 ของเดือนใหม่ เวลา 00:00 น. ----------
 const KEY_MONTHLY = "monthly_report_last"; // เดือนล่าสุดที่ส่งสรุปแล้ว เช่น "2026-12"
 const MONTHLY_HOUR = 0;
@@ -277,6 +313,22 @@ async function tick(client) {
       );
     }
 
+    // ตัดรอบรายเดือน: วันสุดท้ายของเดือน 23:59 เป็นต้นไป และยังไม่เคยตัดเดือนนี้ (ทำหลังรอบสัปดาห์เสมอ)
+    const currentMonth = now.format("YYYY-MM");
+    const lastMonthCut = await db.getState(KEY_MCUT);
+    const monthCutAt = monthlyCutTimeOf(now);
+    if (lastMonthCut !== currentMonth && !now.isBefore(monthCutAt)) {
+      await runMonthlyCut(client, monthCutAt);
+    } else if (lastMonthCut && lastMonthCut !== currentMonth && lastMonthCut !== now.startOf("month").subtract(1, "month").format("YYYY-MM")) {
+      // พลาดการตัดรอบของเดือนที่แล้ว (บอทออฟไลน์ตอน 23:59 วันสุดท้ายของเดือน) — ไม่ตัดย้อนหลังเอง แจ้งแอดมินแทน
+      await db.setState(KEY_MCUT, now.startOf("month").subtract(1, "month").format("YYYY-MM"));
+      await sendLog(
+        client,
+        "แอดมิน",
+        embeds.errorEmbed("⚠️ บอทไม่ได้ตัดรอบเดือนที่ผ่านมาอัตโนมัติ (บอทออฟไลน์ตอน 23:59 น. วันสุดท้ายของเดือน) — ตรวจเวรที่ค้างข้ามเดือน แล้วใช้ /สรุปเดือน ตรวจยอดอีกครั้ง")
+      );
+    }
+
     await resumeIfDue(client);
     await dailyCutIfDue(client);
     await monthlyIfDue(client);
@@ -301,10 +353,15 @@ async function start(client) {
   if (!(await db.getState(KEY_MONTHLY))) {
     await db.setState(KEY_MONTHLY, time.now().startOf("month").subtract(1, "month").format("YYYY-MM"));
   }
+  // ครั้งแรกที่ deploy: ถือว่ารอบตัดเดือนก่อนหน้าผ่านไปแล้ว
+  if (!(await db.getState(KEY_MCUT))) {
+    await db.setState(KEY_MCUT, time.now().startOf("month").subtract(1, "month").format("YYYY-MM"));
+  }
   await tick(client);
   setInterval(() => tick(client), TICK_MS);
   console.log("[ตัดรอบอัตโนมัติ] เปิดใช้งาน: ตัดเวร 23:59 น. วันอาทิตย์ / เปิดเวรต่อ 00:00 น. วันจันทร์");
+  console.log("[ตัดรอบเดือน] เปิดใช้งาน: ตัดเวร 23:59 น. วันสุดท้ายของเดือน / เปิดต่อ + ส่งสรุปเดือน 00:00 น. วันที่ 1");
   console.log(`[ตัดออกเวรอัตโนมัติ] รายวัน: ${dailyTimes().map((t) => String(t.h).padStart(2, "0") + ":" + String(t.m).padStart(2, "0")).join(", ") || "ปิด"}`);
 }
 
-module.exports = { latestDailySlot, runDailyCut, start, tick, runWeeklyCut, resumeIfDue, cutTimeOf };
+module.exports = { latestDailySlot, runDailyCut, start, tick, runWeeklyCut, runMonthlyCut, resumeIfDue, cutTimeOf, monthlyCutTimeOf };

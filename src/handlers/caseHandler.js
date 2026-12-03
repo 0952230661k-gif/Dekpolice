@@ -232,6 +232,7 @@ async function showMyInfo(interaction) {
   }
   const logs = await db.getDutyLogs(interaction.user.id);
   const hours = time.summarizeLogs(logs);
+  hours.hoursMonth += await db.getArchivedMonthHours(interaction.user.id); // รวมรอบที่เคลียร์รายสัปดาห์ไปแล้ว เริ่ม 0 ใหม่ทุกต้นเดือน
   const cases = await caseStats.myInfo(interaction.user.id);
 
   const open = await db.findOpenDuty(interaction.user.id);
