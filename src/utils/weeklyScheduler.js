@@ -228,10 +228,10 @@ async function dailyCutIfDue(client) {
   await runDailyCut(client, slot);
 }
 
-// ---------- สรุปชั่วโมงรายเดือนอัตโนมัติ: วันที่ 1 ของเดือนใหม่ เวลา 06:10 น. (หลังตัดออกเวรรอบ 06:00) ----------
+// ---------- สรุปชั่วโมงรายเดือนอัตโนมัติ: วันที่ 1 ของเดือนใหม่ เวลา 00:00 น. ----------
 const KEY_MONTHLY = "monthly_report_last"; // เดือนล่าสุดที่ส่งสรุปแล้ว เช่น "2026-12"
-const MONTHLY_HOUR = 6;
-const MONTHLY_MINUTE = 10;
+const MONTHLY_HOUR = 0;
+const MONTHLY_MINUTE = 0;
 
 async function monthlyIfDue(client) {
   const n = time.now();
@@ -243,6 +243,14 @@ async function monthlyIfDue(client) {
   await db.setState(KEY_MONTHLY, prevKey); // บันทึกก่อนส่ง กันส่งซ้ำถ้ามี tick ซ้อน/รีสตาร์ท
   const ok = await monthlyReport.post(client, prev.year(), prev.month() + 1, { auto: true });
   console.log(`[สรุปเดือน] ส่งสรุปเดือน ${prevKey} ${ok ? "สำเร็จ" : "ไม่สำเร็จ (ยังไม่ได้ตั้งห้อง หรือส่งไม่ได้) — ใช้ /สรุปเดือน เดือน:" + prevKey + " ส่งเองได้"}`);
+  if (!ok) {
+    // ส่งเข้าห้องสรุปเดือนไม่ได้ (ห้องผิด/บอทไม่มีสิทธิ์) → เตือนในห้องแอดมิน จะได้ไม่พลาดเงียบๆ
+    await sendLog(
+      client,
+      "แอดมิน",
+      embeds.errorEmbed(`⚠️ บอทส่งสรุปเดือน ${prevKey} เข้าห้องสรุปเดือนไม่สำเร็จ — ตรวจ logChannels["สรุปเดือน"] และสิทธิ์บอท แล้วสั่ง /สรุปเดือน เดือน:${prevKey} ด้วยตนเอง`)
+    ).catch(() => {});
+  }
 }
 
 async function tick(client) {
