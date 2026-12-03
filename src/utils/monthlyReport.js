@@ -95,7 +95,7 @@ async function build(year, month) {
       position: m?.position || "",
       badge: m?.badgeNumber || "",
       inRoster: !!m,
-      steamHex: steam.get(id) || "ไม่พบ",
+      steamHex: m?.steamHex || steam.get(id) || "ไม่พบ",
       weeks,
       total: round(weeks.reduce((a, b) => a + b, 0)),
       sessions: u.sessions,

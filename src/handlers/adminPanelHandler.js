@@ -9,6 +9,7 @@ const weeklyReset = require("../utils/weeklyReset");
 const weeklySummary = require("../utils/weeklySummary");
 const monthlyReport = require("../utils/monthlyReport");
 const storyHandler = require("./storyHandler");
+const steamAdmin = require("./steamAdminHandler");
 const config = require("../../config.json");
 const { sendLog, isAdmin } = require("../utils/permissions");
 const { swapPositionRole, setNickname, assignRoles, rolesForNewMember } = require("../utils/discordSync");
@@ -373,6 +374,7 @@ async function handleButton(interaction) {
   const id = interaction.customId;
 
   if (id.startsWith("ap_story_")) return storyHandler.handleAdminButton(interaction);
+  if (id === "ap_steamopen" || id.startsWith("ap_steamlist:") || id.startsWith("ap_steamadd:")) return steamAdmin.handleButton(interaction);
   if (id === "ap_onduty") return handleOnDuty(interaction);
   if (id === "ap_summary") return handleSummary(interaction);
   if (id === "ap_monthly") return handleMonthly(interaction);
@@ -745,6 +747,7 @@ async function handleStringSelect(interaction) {
   if (id === "ap_select_regposition") return handleSelectRegPosition(interaction);
   if (id === "ap_select_setposition") return handleSelectSetPosition(interaction);
   if (id === "ap_select_weeklyhistory") return handleSelectWeeklyHistory(interaction);
+  if (id === "ap_select_steampick") return steamAdmin.handleSelect(interaction);
 }
 
 // ---------- Modal submit ----------
@@ -1011,6 +1014,7 @@ async function handleModalSubmit(interaction) {
   if (action === "ap_modal_edittime") return handleModalEditTime(interaction, targetId);
   if (action === "ap_modal_register") return handleModalRegister(interaction, targetId);
   if (action === "ap_modal_setname") return handleModalSetName(interaction, targetId);
+  if (action === "ap_modal_steam") return steamAdmin.handleModalSubmit(interaction, targetId);
 }
 
 module.exports = {

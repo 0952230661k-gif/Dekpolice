@@ -166,6 +166,8 @@ const APPLICATIONS_MIGRATION_COLUMNS = [
   { name: "duty_log.paused_ms", ddl: "ALTER TABLE duty_log ADD COLUMN paused_ms INTEGER DEFAULT 0" },
   { name: "afk_status.since", ddl: "ALTER TABLE afk_status ADD COLUMN since TEXT" },
   { name: "members.badge_number", ddl: "ALTER TABLE members ADD COLUMN badge_number TEXT" },
+  { name: "members.steam_link", ddl: "ALTER TABLE members ADD COLUMN steam_link TEXT" },
+  { name: "members.steam_hex", ddl: "ALTER TABLE members ADD COLUMN steam_hex TEXT" },
   // ประเภทคดี (เช่น "อุ้มห่อ") — ว่าง = คดีทั่วไป
   { name: "cases.case_type", ddl: "ALTER TABLE cases ADD COLUMN case_type TEXT" },
   // คอลัมน์ของตาราง cases (กรณีสร้างตารางไว้ก่อนมีระบบยกเลิกเคส)
@@ -195,6 +197,7 @@ const ready = (async () => {
   }
   await normalizeExistingBadges();
   await backfillBadgeNumbers();
+  await backfillMemberSteam();
   console.log(
     TURSO_URL
       ? "[db] เชื่อมต่อ Turso (คลาวด์) เรียบร้อย — ข้อมูลจะไม่หายตอน deploy/restart"
@@ -258,6 +261,23 @@ async function nextBadgeNumber() {
   return smallestFreeNumber(rows.map((r) => r.badge_number));
 }
 
+/** เติมลิงก์/Steam Hex ให้สมาชิกที่ยังว่าง จากใบสมัครล่าสุดของคนนั้น (ไม่ทับค่าที่มีอยู่แล้ว) */
+async function backfillMemberSteam() {
+  try {
+    for (const col of ["steam_hex", "steam_link"]) {
+      await client.execute(
+        `UPDATE members SET ${col} = (
+           SELECT a.${col} FROM applications a
+           WHERE a.discord_id = members.discord_id AND a.${col} IS NOT NULL AND a.${col} != ''
+           ORDER BY a.id DESC LIMIT 1
+         ) WHERE (${col} IS NULL OR ${col} = '')`
+      );
+    }
+  } catch (err) {
+    console.error("[db] เติม Steam ให้สมาชิกจากใบสมัครไม่สำเร็จ:", err.message);
+  }
+}
+
 async function backfillBadgeNumbers() {
   const { rows } = await client.execute(
     "SELECT discord_id FROM members WHERE badge_number IS NULL OR badge_number = '' ORDER BY registered_at, rowid"
@@ -279,6 +299,8 @@ function rowToMember(row) {
     position: row.position,
     registeredAt: row.registered_at,
     badgeNumber: row.badge_number || null,
+    steamLink: row.steam_link || null,
+    steamHex: row.steam_hex || null,
   };
 }
 
@@ -312,8 +334,8 @@ async function addMember(data) {
   await ready;
   const badgeNumber = data.badgeNumber ? normalizeBadge(data.badgeNumber) : await nextBadgeNumber();
   await client.execute({
-    sql: `INSERT INTO members (discord_id, discord_name, game_name, department, position, registered_at, badge_number)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO members (discord_id, discord_name, game_name, department, position, registered_at, badge_number, steam_link, steam_hex)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       data.discordId,
       data.discordName,
@@ -322,9 +344,21 @@ async function addMember(data) {
       data.position,
       data.registeredAt,
       badgeNumber,
+      data.steamLink || null,
+      data.steamHex || null,
     ],
   });
   return badgeNumber; // เลขประจำตัวที่ออกให้
+}
+
+/** บันทึกลิงก์ Steam + Steam Hex ของสมาชิก (คืน true ถ้ามีสมาชิกคนนั้น) */
+async function setMemberSteam(discordId, steamLink, steamHex) {
+  await ready;
+  const result = await client.execute({
+    sql: "UPDATE members SET steam_link = ?, steam_hex = ? WHERE discord_id = ?",
+    args: [steamLink, steamHex, discordId],
+  });
+  return Number(result.rowsAffected) > 0;
 }
 
 async function findMemberByBadgeNumber(badgeNumber) {
@@ -1130,6 +1164,7 @@ module.exports = {
   setAfkSince,
   findMember,
   addMember,
+  setMemberSteam,
   getArchivedDutyBetween,
   getSteamHexMap,
   isCountedStatus,

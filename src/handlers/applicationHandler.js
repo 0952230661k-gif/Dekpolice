@@ -236,6 +236,8 @@ async function handleDecision(interaction) {
         department: application.department,
         position: defaultPosition,
         registeredAt: time.nowIso(),
+        steamLink: application.steamLink,
+        steamHex: application.steamHex,
       });
 
       try {

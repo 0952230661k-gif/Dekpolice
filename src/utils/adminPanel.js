@@ -13,7 +13,7 @@ function adminPanelEmbed() {
       "ห้องนี้จำกัดเฉพาะแอดมิน — กดปุ่มด้านล่างแทนการพิมพ์คำสั่ง /\n\n" +
         "**ข้อมูล:** 📋 คนเข้าเวรตอนนี้ / 📊 สรุปสัปดาห์นี้ / 📅 สรุปเดือนนี้ (ชื่อ, Discord ID, Steam Hex, ชั่วโมงรายสัปดาห์ + ไฟล์ Excel)\n" +
         "**จัดการชั่วโมง/เวลา:** ➕ เพิ่ม / ➖ ลด / ✏️ แก้เวลา / 🧹 ล้างสถานะเวร\n" +
-        "**จัดการสมาชิก:** 🆕 เพิ่มสมาชิก / 🎖️ แก้ไขตำแหน่ง / ✏️ แก้ไขชื่อ / 🗑️ ลบสมาชิก\n" +
+        "**จัดการสมาชิก:** 🆕 เพิ่มสมาชิก / 🎖️ แก้ไขตำแหน่ง / ✏️ แก้ไขชื่อ / 🗑️ ลบสมาชิก / 🎮 รายชื่อ Steam (ดูลิงก์ + Steam Hex, เพิ่มให้คนที่ยังขาด)\n" +
         "**สตอรี่อุ้ม (เวลาแยก ใช้กับเคสอุ้มห่อเท่านั้น):** 🔑 เปิด OTP (สุ่ม/ตั้งเอง) / 🔒 ปิด OTP / 🎬 จบสตอรี่ (ออกทุกคน) / 🎭 คนในสตอรี่ / 📈 สรุปเวลาสตอรี่\n" +
         "**ระบบรายสัปดาห์:** 🧹 เคลียร์ฐานข้อมูลรายสัปดาห์ (บอทตัดรอบเองทุก 23:59 น. วันอาทิตย์ / สั่งเองเพิ่มได้) / 📜 ประวัติสัปดาห์ก่อนหน้า"
     )
@@ -39,7 +39,8 @@ function adminPanelRows() {
     new ButtonBuilder().setCustomId("ap_register").setLabel("เพิ่มสมาชิก").setEmoji("🆕").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId("ap_setposition").setLabel("แก้ไขตำแหน่ง").setEmoji("🎖️").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId("ap_setname").setLabel("แก้ไขชื่อ").setEmoji("✏️").setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId("ap_removemember").setLabel("ลบสมาชิก").setEmoji("🗑️").setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId("ap_removemember").setLabel("ลบสมาชิก").setEmoji("🗑️").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId("ap_steamopen").setLabel("รายชื่อ Steam").setEmoji("🎮").setStyle(ButtonStyle.Primary)
   );
 
   const rowWeekly = new ActionRowBuilder().addComponents(
