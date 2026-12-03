@@ -120,14 +120,13 @@ async function build(year, month) {
 }
 
 function personBlock(rank, r, ranges) {
-  const label = `${r.position ? `[${r.position}] ` : ""}${r.name}`;
   const weeks = ranges
     .filter((x) => !x.empty)
     .map((x) => `ส.${x.from}-${x.to} **${wholeHours(r.weeks[x.week - 1])}**`)
     .join(" · ");
   const hours = wholeHours(r.total);
   return (
-    `**${rank}. ${label}** <@${r.discordId}>\n` +
+    `**${rank}. ${r.name}**\n` +
     `🆔 \`${r.discordId}\`\n` +
     `🎮 ${r.steamHex === "ไม่พบ" ? "ไม่พบ" : `\`${r.steamHex}\``}\n` +
     `${weeks} (ชั่วโมง)\n` +
