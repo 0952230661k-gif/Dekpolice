@@ -323,8 +323,11 @@ async function showPersonDetail(interaction) {
     .setTitle(`🔍 เคสของ ${name || "สมาชิก"}`)
     .setDescription(
       `<@${id}>${reg ? "" : " *(ไม่อยู่ในรายชื่อสมาชิกแล้ว)*"}\n\n` +
-        `> 📋 เคสรวมทั้งหมด: **${d.total}** เคส (ทำเอง \`${d.own}\` · ช่วย \`${d.total - d.own}\`)\n` +
-        `> 🚨 คดีอุ้มห่อ: \`${d.totalKidnap}\` เคส\n` +
+        `**📋 เคสทั่วไป**\n` +
+        `> 👮 ทำเอง: \`${d.general.own}\`\n> 🤝 เพื่อนแท็ก: \`${d.general.tagged}\`\n> ➕ รวม (ทำเอง + เพื่อนแท็ก): **${d.general.total}** เคส\n\n` +
+        `**🚨 คดีอุ้มห่อ**\n` +
+        `> 👮 ทำเอง: \`${d.kidnap.own}\`\n> 🤝 เพื่อนแท็ก: \`${d.kidnap.tagged}\`\n> ➕ รวม (ทำเอง + เพื่อนแท็ก): **${d.kidnap.total}** เคส\n\n` +
+        `> 📋 รวมทุกประเภท: **${d.total}** เคส\n` +
         `> 🗓️ สัปดาห์นี้: \`${d.weekTotal}\` · เดือนนี้: \`${d.monthTotal}\`\n` +
         `> 🚫 เคสที่ยกเลิก (ไม่นับ): \`${d.cancelled}\`` +
         (lines.length ? `\n\n**เคสล่าสุด (${lines.length} จาก ${d.total})**\n${lines.join("\n")}` : "\n\n*ยังไม่มีเคส*")

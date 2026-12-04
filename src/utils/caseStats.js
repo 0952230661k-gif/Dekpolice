@@ -102,10 +102,17 @@ async function personDetail(id, limit = 15) {
       caseType: c.caseType || null,
       title: c.title || "",
     }));
+  // แยกประเภท: เคสทั่วไป / คดีอุ้มห่อ — ทำเอง, เพื่อนแท็ก (ถูกแท็กร่วม), รวม
+  const split = (list) => {
+    const own = list.filter((c) => c.ownerId === id).length;
+    return { own, tagged: list.length - own, total: list.length };
+  };
   return {
     ...s,
     own: active.filter((c) => c.ownerId === id).length,
     cancelled: mine.length - active.length,
+    general: split(active.filter((c) => c.caseType !== "อุ้มห่อ")),
+    kidnap: split(active.filter((c) => c.caseType === "อุ้มห่อ")),
     recent,
   };
 }
