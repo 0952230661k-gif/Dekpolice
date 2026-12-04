@@ -168,6 +168,8 @@ const APPLICATIONS_MIGRATION_COLUMNS = [
   { name: "members.badge_number", ddl: "ALTER TABLE members ADD COLUMN badge_number TEXT" },
   { name: "members.steam_link", ddl: "ALTER TABLE members ADD COLUMN steam_link TEXT" },
   { name: "members.steam_hex", ddl: "ALTER TABLE members ADD COLUMN steam_hex TEXT" },
+  // วัน-เวลาที่ได้รับตำแหน่งปัจจุบัน (ใช้นับเงื่อนไข "ดำรงตำแหน่งกี่วัน/ชั่วโมงหลังได้ยศ" ของระบบสอบเลื่อนยศ)
+  { name: "members.position_since", ddl: "ALTER TABLE members ADD COLUMN position_since TEXT" },
   // ประเภทคดี (เช่น "อุ้มห่อ") — ว่าง = คดีทั่วไป
   { name: "cases.case_type", ddl: "ALTER TABLE cases ADD COLUMN case_type TEXT" },
   // คอลัมน์ของตาราง cases (กรณีสร้างตารางไว้ก่อนมีระบบยกเลิกเคส)
@@ -301,6 +303,7 @@ function rowToMember(row) {
     badgeNumber: row.badge_number || null,
     steamLink: row.steam_link || null,
     steamHex: row.steam_hex || null,
+    positionSince: row.position_since || null,
   };
 }
 
@@ -334,8 +337,8 @@ async function addMember(data) {
   await ready;
   const badgeNumber = data.badgeNumber ? normalizeBadge(data.badgeNumber) : await nextBadgeNumber();
   await client.execute({
-    sql: `INSERT INTO members (discord_id, discord_name, game_name, department, position, registered_at, badge_number, steam_link, steam_hex)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO members (discord_id, discord_name, game_name, department, position, registered_at, badge_number, steam_link, steam_hex, position_since)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       data.discordId,
       data.discordName,
@@ -346,6 +349,7 @@ async function addMember(data) {
       badgeNumber,
       data.steamLink || null,
       data.steamHex || null,
+      data.registeredAt, // ตำแหน่งแรก = ได้รับตั้งแต่วันที่สมัคร
     ],
   });
   return badgeNumber; // เลขประจำตัวที่ออกให้
@@ -387,11 +391,38 @@ async function getAllMembers() {
 
 async function updateMemberPosition(discordId, position) {
   await ready;
+  // เปลี่ยนตำแหน่งจริง (ต่างจากเดิม) ถึงจะรีเซ็ต position_since เป็นตอนนี้ — แก้ตำแหน่งซ้ำเป็นค่าเดิมไม่ทำให้เวลานับใหม่
   const result = await client.execute({
-    sql: "UPDATE members SET position = ? WHERE discord_id = ?",
-    args: [position, discordId],
+    sql: `UPDATE members SET
+            position_since = CASE WHEN position IS NOT ? THEN ? ELSE position_since END,
+            position = ?
+          WHERE discord_id = ?`,
+    args: [position, new Date().toISOString(), position, discordId],
   });
   return Number(result.rowsAffected) > 0;
+}
+
+/** แอดมินกำหนดวัน-เวลาที่ได้รับตำแหน่งปัจจุบันเอง (สำหรับคนที่ได้ยศไปก่อนมีระบบนี้) */
+async function setMemberPositionSince(discordId, iso) {
+  await ready;
+  const result = await client.execute({
+    sql: "UPDATE members SET position_since = ? WHERE discord_id = ?",
+    args: [iso, discordId],
+  });
+  return Number(result.rowsAffected) > 0;
+}
+
+/** รอบเวรที่เก็บถาวรแล้วทั้งหมด (duty_archive) ทุกช่วงเวลา — ใช้คิดชั่วโมง/จำนวนวันสะสมของระบบสอบเลื่อนยศ */
+async function getAllArchivedDuty() {
+  await ready;
+  const { rows } = await client.execute("SELECT discord_id, name, ref_date, hours, status FROM duty_archive");
+  return rows.map((r) => ({
+    discordId: r.discord_id,
+    name: r.name,
+    refDate: r.ref_date,
+    hours: Number(r.hours) || 0,
+    status: r.status,
+  }));
 }
 
 async function updateMemberName(discordId, gameName) {
@@ -1183,6 +1214,8 @@ module.exports = {
   setMemberSteam,
   getArchivedDutyBetween,
   getArchivedMonthHours,
+  getAllArchivedDuty,
+  setMemberPositionSince,
   getSteamHexMap,
   isCountedStatus,
   dutyRefDate,

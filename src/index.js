@@ -16,6 +16,7 @@ const story = require("./utils/story");
 const db = require("./utils/db");
 const weeklyScheduler = require("./utils/weeklyScheduler");
 const roster = require("./utils/roster");
+const promotion = require("./utils/promotion");
 
 const client = new Client({
   intents: [
@@ -93,6 +94,7 @@ client.once("ready", async () => {
   // ตัดรอบเวรอัตโนมัติ: 23:59 น. วันอาทิตย์ ปิดเวรที่ค้าง + สรุปลงห้องสัปดาห์ / 00:00 น. วันจันทร์ เปิดเวรต่อให้
   // (แอดมินยังสั่ง /เคลียร์ฐานข้อมูลรายสัปดาห์ เองได้เหมือนเดิม)
   await weeklyScheduler.start(client);
+  promotion.startAutoRefresh(client); // อัปเดตประกาศรายชื่อผู้มีสิทธิ์สอบเลื่อนยศเป็นระยะ
 });
 
 client.on("messageCreate", async (message) => {

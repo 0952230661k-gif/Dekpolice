@@ -41,6 +41,42 @@
     "อาสา": "1570878898475114588",
     "Support Story": "1570878902799310868"
   },
+  "promotionChannelId": "1578280095196512328",
+  "promotionPingRoleId": "1570878908902150144",
+  "promotionRefreshMinutes": 30,
+  "promotions": [
+    {
+      "id": "student-to-sergeant",
+      "title": "นักเรียนตำรวจ → จ่า",
+      "fromPosition": "นักเรียน",
+      "toPosition": "จ่า",
+      "minCases": 50,
+      "minHours": 21,
+      "minDutyDays": 7,
+      "hoursSincePromotion": false,
+      "minDaysInRankMoreThan": 0,
+      "exams": [
+        "สอบการใช้งานวิทยุสื่อสาร (วอ)",
+        "สอบความรู้เกี่ยวกับกฎชีส ระยะเวลา 15 นาที"
+      ]
+    },
+    {
+      "id": "sergeant-to-lieutenant",
+      "title": "จ่า → หมวด",
+      "fromPosition": "จ่า",
+      "toPosition": "ผู้หมวด",
+      "minCases": 150,
+      "minHours": 50,
+      "minDutyDays": 0,
+      "hoursSincePromotion": true,
+      "minDaysInRankMoreThan": 14,
+      "exams": [
+        "สอบการใช้งานวิทยุสื่อสาร (วอ)",
+        "สอบความรู้เกี่ยวกับกฎชีส ระยะเวลา 20 นาที",
+        "แจ้งตำแหน่ง จุด สปอต ในเมือง 10 นาที"
+      ]
+    }
+  ],
   "departments": ["ตำรวจ"],
   "positions": [
     "อาวุโส",
