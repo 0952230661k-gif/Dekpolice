@@ -9,7 +9,7 @@ const config = require("../../config.json");
  * เงื่อนไขอยู่ใน config.json → "promotions" (แก้ตัวเลขได้ที่นั่นโดยไม่ต้องแก้โค้ด)
  *
  * วิธีนับ
- *  - เคสงานดำ = เคสที่ "ส่งเอง" (owner) และยังไม่ถูกยกเลิก — ไม่นับเคสที่ถูกแท็กร่วม
+ *  - เคสงานดำ = เคสทั่วไปที่ "ส่งเอง" (owner) และยังไม่ถูกยกเลิก — ไม่นับเคสที่ถูกแท็กร่วม และไม่นับเคสอุ้มห่อ
  *  - ชั่วโมงเวร = ออกเวร + ปรับเพิ่ม/ปรับลด จาก duty_log + duty_archive (รอบที่เคลียร์รายสัปดาห์ไปแล้ว)
  *  - จำนวนวันที่เข้าเวร = จำนวนวัน (ปฏิทินไทย) ที่มีรอบ "ออกเวร" อย่างน้อย 1 รอบ
  *  - สเตจที่ hoursSincePromotion=true นับชั่วโมงเฉพาะตั้งแต่วันที่ได้ตำแหน่งปัจจุบัน (members.position_since)
@@ -54,10 +54,10 @@ async function loadData() {
     push(row.discordId, { refDate: row.refDate, hours: row.hours, isDuty: row.status === "ออกเวร" });
   }
 
-  // เคสที่ส่งเอง (ไม่รวมแท็ก, ไม่รวมที่ยกเลิก)
+  // เคสทั่วไปที่ส่งเอง (ไม่รวมแท็ก, ไม่รวมที่ยกเลิก, ไม่รวมเคสอุ้มห่อ)
   const caseCount = new Map();
   for (const c of cases) {
-    if (c.status !== "active") continue;
+    if (c.status !== "active" || c.caseType === "อุ้มห่อ") continue;
     caseCount.set(c.ownerId, (caseCount.get(c.ownerId) || 0) + 1);
   }
 
