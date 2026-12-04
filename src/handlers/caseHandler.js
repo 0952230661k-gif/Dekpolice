@@ -15,6 +15,7 @@ const db = require("../utils/db");
 const embeds = require("../utils/embeds");
 const { isAdmin } = require("../utils/permissions");
 const time = require("../utils/time");
+const promotion = require("../utils/promotion");
 const caseStats = require("../utils/caseStats");
 const { EmbedBuilder } = require("discord.js");
 
@@ -234,6 +235,13 @@ async function showMyInfo(interaction) {
   const hours = time.summarizeLogs(logs);
   hours.hoursMonth += await db.getArchivedMonthHours(interaction.user.id); // รวมรอบที่เคลียร์รายสัปดาห์ไปแล้ว เริ่ม 0 ใหม่ทุกต้นเดือน
   const cases = await caseStats.myInfo(interaction.user.id);
+  const detail = await caseStats.personDetail(interaction.user.id, 0);
+  let promo = "";
+  try {
+    promo = promotion.summaryText(member, await promotion.evaluateOne(member));
+  } catch (err) {
+    console.error("[สอบเลื่อนยศ] สรุปในข้อมูลการทำงานไม่สำเร็จ:", err.message);
+  }
 
   const open = await db.findOpenDuty(interaction.user.id);
   if (open) {
@@ -258,6 +266,8 @@ async function showMyInfo(interaction) {
         tenureDays,
         hours,
         cases,
+        detail,
+        promo,
         fmt: caseStats.fmtMinutes,
       }),
     ],

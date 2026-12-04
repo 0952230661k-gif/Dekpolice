@@ -380,7 +380,7 @@ function weeklyCaseSummaryEmbeds(summary, rangeText) {
 }
 
 /** หน้า "ข้อมูลการทำงาน" ของตัวเอง (ส่งแบบเห็นคนเดียว) */
-function workInfoEmbed({ badgeNumber, displayName, avatarUrl, statusText, tenureDays, hours, cases, fmt }) {
+function workInfoEmbed({ badgeNumber, displayName, avatarUrl, statusText, tenureDays, hours, cases, detail, promo, fmt }) {
   const embed = new EmbedBuilder()
     .setColor(0x00b0f4)
     .setTitle("ℹ️ ข้อมูลการทำงาน")
@@ -391,10 +391,12 @@ function workInfoEmbed({ badgeNumber, displayName, avatarUrl, statusText, tenure
         `> วันนี้: \`${fmt(hours.hoursToday)}\`\n> สัปดาห์นี้: \`${fmt(hours.hoursWeek)}\`\n> สะสมเดือนนี้: \`${fmt(hours.hoursMonth)}\`\n\n` +
         `🏆 **เคสสัปดาห์นี้**\n` +
         `> ทำเอง: \`${cases.weekOwn}\` เคส\n> ช่วยเหลือ: \`${cases.weekHelped}\` เคส\n> รวม: \`${cases.weekTotal}\` เคส\n\n` +
-        `📈 **สะสม**\n` +
-        `> เคสเดือนนี้: \`${cases.monthTotal}\` เคส\n> เคสรวม: \`${cases.total}\` เคส\n\n` +
-        `🚨 **คดีอุ้มห่อ**\n` +
-        `> สัปดาห์นี้: \`${cases.weekKidnap || 0}\` เคส\n> เดือนนี้: \`${cases.monthKidnap || 0}\` เคส\n> รวม: \`${cases.totalKidnap || 0}\` เคส`
+        `📋 **เคสทั่วไป (สะสมทั้งหมด)**\n` +
+        `> ทำเอง: \`${detail.general.own}\` · เพื่อนแท็ก: \`${detail.general.tagged}\`\n> รวม (ทำเอง + เพื่อนแท็ก): \`${detail.general.total}\` เคส\n\n` +
+        `🚨 **คดีอุ้มห่อ (สะสมทั้งหมด)**\n` +
+        `> ทำเอง: \`${detail.kidnap.own}\` · เพื่อนแท็ก: \`${detail.kidnap.tagged}\`\n> รวม (ทำเอง + เพื่อนแท็ก): \`${detail.kidnap.total}\` เคส\n\n` +
+        `📈 **เดือนนี้:** \`${cases.monthTotal}\` เคส · **สัปดาห์นี้อุ้มห่อ:** \`${cases.weekKidnap || 0}\` เคส` +
+        (promo ? `\n\n${promo}` : "")
     )
     .setFooter({
       text: `รอบสัปดาห์ตัดคืนวันอาทิตย์ 23:59 น. · เวรที่ยังเปิดนับถึงเดี๋ยวนี้ · ดึงข้อมูลเมื่อ ${timeUtil.now().format("HH:mm")}`,

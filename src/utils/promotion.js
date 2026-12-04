@@ -352,7 +352,20 @@ function progressEmbeds(member, items) {
   });
 }
 
+/** สรุปสั้นๆ ใต้หน้า "ข้อมูลการทำงาน" — ว่างถ้าตำแหน่งนี้ไม่มีเงื่อนไขเลื่อนยศ */
+function summaryText(member, items) {
+  if (!items.length) return "";
+  return items
+    .map(({ stage, result }) => {
+      const lines = result.checks.map((c) => `> ${c.ok ? "✅" : "❌"} ${c.label} — \`${c.value}\``);
+      const head = result.eligible ? "🎉 **มีสิทธิ์สอบเลื่อนยศแล้ว**" : "**ยังไม่ครบเกณฑ์**";
+      return `🎖️ **เลื่อนยศ ${stage.title}** — ${head}\n${lines.join("\n")}`;
+    })
+    .join("\n\n");
+}
+
 module.exports = {
+  summaryText,
   stages,
   evaluateAll,
   evaluateOne,
