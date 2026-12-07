@@ -736,6 +736,74 @@ async function setState(key, value) {
   });
 }
 
+// ---------- ระบบข้อสอบออนไลน์ (เว็บข้อสอบใช้ฐานข้อมูลก้อนเดียวกัน) ----------
+// ตาราง attempts ถูกสร้าง/เขียนโดยเว็บข้อสอบ บอทแค่อ่านผล + จำว่าแจ้งใน Discord แล้วหรือยัง (bot_notified)
+// ถ้ายังไม่ได้ใช้เว็บข้อสอบร่วมกัน (ไม่มีตาราง attempts) ทุกฟังก์ชันด้านล่างจะคืนค่าว่างโดยไม่ error
+
+async function examTableReady() {
+  await ready;
+  try {
+    await client.execute("SELECT 1 FROM attempts LIMIT 1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function rowToExamAttempt(r) {
+  return {
+    id: Number(r.id),
+    discordId: String(r.discord_id),
+    examId: r.exam_id == null ? null : Number(r.exam_id),
+    examTitle: r.exam_title_snapshot || "",
+    score: r.score == null ? null : Number(r.score),
+    totalScore: r.total_score == null ? null : Number(r.total_score),
+    passed: Number(r.passed) === 1,
+    status: r.status,
+    startedAt: r.started_at == null ? null : Number(r.started_at),
+    submittedAt: r.submitted_at == null ? null : Number(r.submitted_at),
+  };
+}
+
+/** ผลสอบที่ "ผ่าน" ทั้งหมด (ใช้ในระบบเลื่อนยศ) */
+async function getPassedExamAttempts() {
+  if (!(await examTableReady())) return [];
+  const { rows } = await client.execute(
+    "SELECT id, discord_id, exam_id, exam_title_snapshot, score, total_score, passed, status, started_at, submitted_at FROM attempts WHERE passed = 1 AND status != 'in_progress'"
+  );
+  return rows.map(rowToExamAttempt);
+}
+
+/** เพิ่มคอลัมน์ bot_notified (ถ้ายังไม่มี) — รายการที่มีอยู่ก่อนหน้าถือว่าแจ้งแล้ว กันบอทส่งผลสอบเก่าทั้งก้อน */
+async function ensureExamNotifyColumn() {
+  if (!(await examTableReady())) return false;
+  try {
+    await client.execute("ALTER TABLE attempts ADD COLUMN bot_notified INTEGER NOT NULL DEFAULT 0");
+    await client.execute("UPDATE attempts SET bot_notified = 1");
+  } catch (err) {
+    if (!/duplicate column/i.test(err.message)) throw err;
+  }
+  return true;
+}
+
+/** ข้ามผลสอบที่เก่ากว่า sinceMs (ไม่แจ้ง) แล้วคืนรายการที่ยังไม่แจ้ง เรียงเก่า→ใหม่ */
+async function getUnnotifiedExamAttempts(sinceMs, limit = 20) {
+  if (!(await ensureExamNotifyColumn())) return [];
+  await client.execute({
+    sql: "UPDATE attempts SET bot_notified = 1 WHERE bot_notified = 0 AND status != 'in_progress' AND COALESCE(submitted_at, started_at, 0) < ?",
+    args: [sinceMs],
+  });
+  const { rows } = await client.execute({
+    sql: "SELECT id, discord_id, exam_id, exam_title_snapshot, score, total_score, passed, status, started_at, submitted_at FROM attempts WHERE bot_notified = 0 AND status != 'in_progress' ORDER BY id LIMIT ?",
+    args: [limit],
+  });
+  return rows.map(rowToExamAttempt);
+}
+
+async function markExamAttemptNotified(id) {
+  await client.execute({ sql: "UPDATE attempts SET bot_notified = 1 WHERE id = ?", args: [id] });
+}
+
 // ---------- Weekly Summary History (เก็บสรุปชั่วโมงเวรแยกตามสัปดาห์ ดูย้อนหลังได้) ----------
 
 function rowToWeeklyHistory(row) {
@@ -1242,6 +1310,9 @@ module.exports = {
   setRosterPanel,
   getState,
   setState,
+  getPassedExamAttempts,
+  getUnnotifiedExamAttempts,
+  markExamAttemptNotified,
   saveWeeklyHistory,
   getWeeklyHistory,
   listWeeklyHistoryWeeks,

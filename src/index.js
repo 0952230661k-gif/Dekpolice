@@ -17,6 +17,7 @@ const db = require("./utils/db");
 const weeklyScheduler = require("./utils/weeklyScheduler");
 const roster = require("./utils/roster");
 const promotion = require("./utils/promotion");
+const examNotify = require("./utils/examNotify");
 
 const client = new Client({
   intents: [
@@ -95,6 +96,7 @@ client.once("ready", async () => {
   // (แอดมินยังสั่ง /เคลียร์ฐานข้อมูลรายสัปดาห์ เองได้เหมือนเดิม)
   await weeklyScheduler.start(client);
   promotion.startAutoRefresh(client); // อัปเดตประกาศรายชื่อผู้มีสิทธิ์สอบเลื่อนยศเป็นระยะ
+  examNotify.start(client); // แจ้งผลสอบจากเว็บข้อสอบ (ฐานข้อมูลเดียวกัน) ลง Discord
 });
 
 client.on("messageCreate", async (message) => {

@@ -44,6 +44,12 @@
   "promotionChannelId": "1578280095196512328",
   "promotionPingRoleId": "1570878908902150144",
   "promotionRefreshMinutes": 30,
+  "examNotify": {
+    "channelId": "ใส่_CHANNEL_ID",
+    "pingUser": false,
+    "intervalSeconds": 30,
+    "maxAgeHours": 24
+  },
   "promotions": [
     {
       "id": "student-to-sergeant",
@@ -55,6 +61,9 @@
       "minDutyDays": 7,
       "hoursSincePromotion": false,
       "minDaysInRankMoreThan": 0,
+      "examLinks": [
+        { "label": "สอบกฎชีส 15 นาที (เว็บ)", "titleContains": "กฎชีส" }
+      ],
       "exams": [
         "สอบการใช้งานวิทยุสื่อสาร (วอ)",
         "สอบความรู้เกี่ยวกับกฎชีส ระยะเวลา 15 นาที"
@@ -70,6 +79,9 @@
       "minDutyDays": 0,
       "hoursSincePromotion": true,
       "minDaysInRankMoreThan": 14,
+      "examLinks": [
+        { "label": "สอบกฎชีส 20 นาที (เว็บ)", "titleContains": "กฎชีส" }
+      ],
       "exams": [
         "สอบการใช้งานวิทยุสื่อสาร (วอ)",
         "สอบความรู้เกี่ยวกับกฎชีส ระยะเวลา 20 นาที",

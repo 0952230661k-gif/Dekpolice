@@ -29,14 +29,55 @@ function fmtHours(h) {
   return `${Math.floor(totalMin / 60)} ชม. ${totalMin % 60} นาที`;
 }
 
+/**
+ * ผลสอบจากเว็บข้อสอบ (ตาราง attempts ในฐานข้อมูลเดียวกัน) ผูกกับสเตจผ่าน config.promotions[].examLinks
+ *   { "label": "สอบกฎชีส", "examId": 3 }                 ← จับคู่ด้วยเลขข้อสอบ (แม่นที่สุด)
+ *   { "label": "สอบกฎชีส", "titleContains": "กฎชีส" }      ← จับคู่ด้วยคำในชื่อข้อสอบ
+ * นับเฉพาะรอบที่ "ผ่าน" และสอบหลังวันที่ได้ตำแหน่งปัจจุบัน (กันผลสอบของสเตจก่อนหน้ามานับซ้ำ)
+ * ไม่มีผลต่อ "มีสิทธิ์สอบ" (eligible) — ใช้แสดงว่าสอบผ่านครบหรือยัง
+ */
+function linkMatches(link, attempt) {
+  const hasId = link.examId !== undefined && link.examId !== null && link.examId !== "";
+  const hasTitle = !!link.titleContains;
+  if (!hasId && !hasTitle) return false;
+  if (hasId && Number(link.examId) !== Number(attempt.examId)) return false;
+  if (hasTitle && !String(attempt.examTitle || "").includes(link.titleContains)) return false;
+  return true;
+}
+
+/** สเตจ + ลิงก์สอบที่รอบสอบนี้เข้าเงื่อนไข (ใช้ตอนแจ้งผลสอบใน Discord) */
+function linksForAttempt(member, attempt) {
+  const out = [];
+  if (!member) return out;
+  for (const stage of stages()) {
+    if (stage.fromPosition !== member.position) continue;
+    for (const link of stage.examLinks || []) {
+      if (linkMatches(link, attempt)) out.push({ stage, link });
+    }
+  }
+  return out;
+}
+
+const fmtScore = (n) => (n == null ? "-" : String(Math.round(n * 100) / 100));
+
 /** รวบรวมข้อมูลดิบครั้งเดียว แล้วคำนวณให้สมาชิกทุกคน */
 async function loadData() {
-  const [members, cases, logs, archived] = await Promise.all([
+  const [members, cases, logs, archived, passedExams] = await Promise.all([
     db.getAllMembers(),
     db.getAllCases(),
     db.getDutyLogs(),
     db.getAllArchivedDuty(),
+    db.getPassedExamAttempts().catch((err) => {
+      console.error("[สอบเลื่อนยศ] อ่านผลสอบจากเว็บไม่สำเร็จ:", err.message);
+      return [];
+    }),
   ]);
+
+  const examBy = new Map();
+  for (const a of passedExams) {
+    if (!examBy.has(a.discordId)) examBy.set(a.discordId, []);
+    examBy.get(a.discordId).push(a);
+  }
 
   // ชั่วโมงเวรของแต่ละคน: [{ refDate, hours, isDuty }]
   const dutyBy = new Map();
@@ -61,7 +102,7 @@ async function loadData() {
     caseCount.set(c.ownerId, (caseCount.get(c.ownerId) || 0) + 1);
   }
 
-  return { members, dutyBy, caseCount };
+  return { members, dutyBy, caseCount, examBy };
 }
 
 /** คำนวณความคืบหน้าของสมาชิกคนหนึ่งตามเงื่อนไขของสเตจหนึ่ง */
@@ -109,8 +150,25 @@ function evaluateMember(member, stage, data) {
     });
   }
 
+  // ผลสอบจากเว็บ (ถ้าตั้ง examLinks ไว้)
+  const sinceMs = member.positionSince ? time.toTz(member.positionSince).valueOf() : null;
+  const myExams = data.examBy.get(member.discordId) || [];
+  const examChecks = (stage.examLinks || []).map((link) => {
+    const hit = myExams
+      .filter((a) => linkMatches(link, a) && (!sinceMs || (a.submittedAt || 0) >= sinceMs))
+      .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    return {
+      label: link.label || link.titleContains || `ข้อสอบ #${link.examId}`,
+      ok: !!hit,
+      value: hit ? `${fmtScore(hit.score)}/${fmtScore(hit.totalScore)}` : "ยังไม่ผ่าน",
+    };
+  });
+  const examsPassed = examChecks.length > 0 && examChecks.every((c) => c.ok);
+
   return {
     member,
+    examChecks,
+    examsPassed,
     cases,
     hours: round2(hours),
     dutyDays,
@@ -163,6 +221,10 @@ function conditionLines(stage) {
 function personLine(i, r) {
   const parts = [`**${i + 1}.** <@${r.member.discordId}> (${r.member.gameName})`, `เคส ${r.cases}`, fmtHours(r.hours)];
   if (r.dutyDays > 0) parts.push(`${r.dutyDays} วัน`);
+  if (r.examChecks && r.examChecks.length) {
+    const ok = r.examChecks.filter((c) => c.ok).length;
+    parts.push(`📝 สอบผ่าน ${ok}/${r.examChecks.length}${r.examsPassed ? " ✅" : ""}`);
+  }
   return parts.join(" · ");
 }
 
@@ -335,6 +397,10 @@ async function tick(client) {
 function progressEmbeds(member, items) {
   return items.map(({ stage, result }) => {
     const lines = result.checks.map((c) => `${c.ok ? "✅" : "❌"} ${c.label}\n　　↳ ${c.value}`);
+    if (result.examChecks.length) {
+      lines.push("", "**📝 ผลสอบจากเว็บข้อสอบ**");
+      for (const c of result.examChecks) lines.push(`${c.ok ? "✅" : "❌"} ${c.label}\n　　↳ ${c.value}`);
+    }
     const note = result.unknownSince
       ? "\n⚠️ ระบบยังไม่ทราบวันที่ได้รับยศจริง จึงนับจากวันที่สมัคร — ให้แอดมินตั้งด้วย /ตั้งวันที่ได้รับยศ"
       : "";
@@ -344,7 +410,9 @@ function progressEmbeds(member, items) {
       .setDescription(
         `${lines.join("\n")}\n\n` +
           (result.eligible
-            ? "**🎉 คุณผ่านเกณฑ์แล้ว — มีสิทธิ์สอบเลื่อนยศ**"
+            ? result.examsPassed
+              ? "**🏅 ผ่านเกณฑ์และสอบผ่านครบแล้ว — พร้อมเลื่อนยศ**"
+              : "**🎉 คุณผ่านเกณฑ์แล้ว — มีสิทธิ์สอบเลื่อนยศ**"
             : "**ยังไม่ผ่านเกณฑ์ครบทุกข้อ**") +
           `\n\n**การทดสอบ**\n${stage.exams.map((e) => `• ${e}`).join("\n")}${note}`
       )
@@ -358,13 +426,19 @@ function summaryText(member, items) {
   return items
     .map(({ stage, result }) => {
       const lines = result.checks.map((c) => `> ${c.ok ? "✅" : "❌"} ${c.label} — \`${c.value}\``);
-      const head = result.eligible ? "🎉 **มีสิทธิ์สอบเลื่อนยศแล้ว**" : "**ยังไม่ครบเกณฑ์**";
+      if (result.examChecks.length) {
+        for (const c of result.examChecks) lines.push(`> ${c.ok ? "📝✅" : "📝❌"} ${c.label} — \`${c.value}\``);
+      }
+      const head = result.eligible
+        ? result.examsPassed ? "🏅 **สอบผ่านครบ พร้อมเลื่อนยศ**" : "🎉 **มีสิทธิ์สอบเลื่อนยศแล้ว**"
+        : "**ยังไม่ครบเกณฑ์**";
       return `🎖️ **เลื่อนยศ ${stage.title}** — ${head}\n${lines.join("\n")}`;
     })
     .join("\n\n");
 }
 
 module.exports = {
+  linksForAttempt,
   summaryText,
   stages,
   evaluateAll,
