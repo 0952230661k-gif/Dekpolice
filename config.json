@@ -52,6 +52,19 @@
   },
   "promotions": [
     {
+      "id": "volunteer-to-student",
+      "title": "อาสา → นักเรียนตำรวจ",
+      "fromPosition": "อาสา",
+      "toPosition": "นักเรียน",
+      "minCases": 0,
+      "minHours": 0,
+      "minDutyDays": 7,
+      "hoursSincePromotion": false,
+      "minDaysInRankMoreThan": 0,
+      "examLinks": [],
+      "exams": []
+    },
+    {
       "id": "student-to-sergeant",
       "title": "นักเรียนตำรวจ → จ่า",
       "fromPosition": "นักเรียน",

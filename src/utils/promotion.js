@@ -119,20 +119,25 @@ function evaluateMember(member, stage, data) {
   const unknownSince = !member.positionSince; // ไม่รู้วันที่ได้ยศจริง (ใช้วันสมัครแทน)
 
   const checks = [];
-  checks.push({
-    key: "cases",
-    label: `เคสงานดำ ≥ ${stage.minCases} (ไม่รวมแท็ก)`,
-    value: `${cases}/${stage.minCases}`,
-    ok: cases >= stage.minCases,
-  });
-  checks.push({
-    key: "hours",
-    label: stage.hoursSincePromotion
-      ? `ชั่วโมงเวรหลังได้ยศ${stage.fromPosition} ≥ ${stage.minHours} ชม.`
-      : `ชั่วโมงเวรรวม ≥ ${stage.minHours} ชม.`,
-    value: `${fmtHours(hours)} / ${stage.minHours} ชม.`,
-    ok: hours >= stage.minHours,
-  });
+  // เงื่อนไขที่ตั้งเป็น 0 / ไม่ใส่ = ไม่ใช้ (เช่น อาสา → นักเรียน ใช้แค่ "เข้าเวร 7 วัน")
+  if (stage.minCases > 0) {
+    checks.push({
+      key: "cases",
+      label: `เคสงานดำ ≥ ${stage.minCases} (ไม่รวมแท็ก)`,
+      value: `${cases}/${stage.minCases}`,
+      ok: cases >= stage.minCases,
+    });
+  }
+  if (stage.minHours > 0) {
+    checks.push({
+      key: "hours",
+      label: stage.hoursSincePromotion
+        ? `ชั่วโมงเวรหลังได้ยศ${stage.fromPosition} ≥ ${stage.minHours} ชม.`
+        : `ชั่วโมงเวรรวม ≥ ${stage.minHours} ชม.`,
+      value: `${fmtHours(hours)} / ${stage.minHours} ชม.`,
+      ok: hours >= stage.minHours,
+    });
+  }
   if (stage.minDutyDays > 0) {
     checks.push({
       key: "days",
@@ -205,12 +210,15 @@ async function evaluateOne(member) {
 // ---------- Embeds ----------
 
 function conditionLines(stage) {
-  const lines = [`• มีผลงานเคสงานดำอย่างน้อย **${stage.minCases}** เคส (ไม่รวมแท็ก)`];
-  lines.push(
-    stage.hoursSincePromotion
-      ? `• หลังจากได้รับยศ${stage.fromPosition} ต้องมีชั่วโมงเข้าเวรสะสมอย่างน้อย **${stage.minHours}** ชั่วโมง`
-      : `• มีชั่วโมงเข้าเวรรวมอย่างน้อย **${stage.minHours}** ชั่วโมง`
-  );
+  const lines = [];
+  if (stage.minCases > 0) lines.push(`• มีผลงานเคสงานดำอย่างน้อย **${stage.minCases}** เคส (ไม่รวมแท็ก)`);
+  if (stage.minHours > 0) {
+    lines.push(
+      stage.hoursSincePromotion
+        ? `• หลังจากได้รับยศ${stage.fromPosition} ต้องมีชั่วโมงเข้าเวรสะสมอย่างน้อย **${stage.minHours}** ชั่วโมง`
+        : `• มีชั่วโมงเข้าเวรรวมอย่างน้อย **${stage.minHours}** ชั่วโมง`
+    );
+  }
   if (stage.minDutyDays > 0) lines.push(`• ต้องเข้าเวรอย่างน้อย **${stage.minDutyDays}** วัน เป็นขั้นต่ำ`);
   if (stage.minDaysInRankMoreThan > 0) {
     lines.push(`• ต้องดำรงตำแหน่งยศ${stage.fromPosition}มากกว่า **${stage.minDaysInRankMoreThan}** วัน`);
@@ -219,7 +227,10 @@ function conditionLines(stage) {
 }
 
 function personLine(i, r) {
-  const parts = [`**${i + 1}.** <@${r.member.discordId}> (${r.member.gameName})`, `เคส ${r.cases}`, fmtHours(r.hours)];
+  const has = (k) => r.checks.some((c) => c.key === k);
+  const parts = [`**${i + 1}.** <@${r.member.discordId}> (${r.member.gameName})`];
+  if (has("cases")) parts.push(`เคส ${r.cases}`);
+  if (has("hours")) parts.push(fmtHours(r.hours));
   if (r.dutyDays > 0) parts.push(`${r.dutyDays} วัน`);
   if (r.examChecks && r.examChecks.length) {
     const ok = r.examChecks.filter((c) => c.ok).length;
@@ -247,9 +258,10 @@ function chunkLines(lines, limit = 3800) {
 function buildEmbeds(evaluated) {
   const out = [];
   for (const { stage, eligible, pending } of evaluated) {
+    const exams = stage.exams || [];
     const header =
       `**คุณสมบัติการเลื่อนยศ**\n${conditionLines(stage)}\n\n` +
-      `**การทดสอบเลื่อนยศ**\n${stage.exams.map((e) => `• ${e}`).join("\n")}\n\n`;
+      (exams.length ? `**การทดสอบเลื่อนยศ**\n${exams.map((e) => `• ${e}`).join("\n")}\n\n` : "");
 
     const listTitle = `✅ **รายชื่อผู้มีสิทธิ์สอบ (${eligible.length} คน)**`;
     const lines = eligible.length ? eligible.map((r, i) => personLine(i, r)) : ["*ยังไม่มีผู้ผ่านเกณฑ์ในขณะนี้*"];
@@ -414,7 +426,8 @@ function progressEmbeds(member, items) {
               ? "**🏅 ผ่านเกณฑ์และสอบผ่านครบแล้ว — พร้อมเลื่อนยศ**"
               : "**🎉 คุณผ่านเกณฑ์แล้ว — มีสิทธิ์สอบเลื่อนยศ**"
             : "**ยังไม่ผ่านเกณฑ์ครบทุกข้อ**") +
-          `\n\n**การทดสอบ**\n${stage.exams.map((e) => `• ${e}`).join("\n")}${note}`
+          ((stage.exams || []).length ? `\n\n**การทดสอบ**\n${stage.exams.map((e) => `• ${e}`).join("\n")}` : "") +
+          note
       )
       .setFooter({ text: `${member.gameName} · ${time.displayThaiDateTime()}` });
   });
