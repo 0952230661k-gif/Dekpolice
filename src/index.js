@@ -363,6 +363,9 @@ if (!rawToken || !rawToken.trim()) {
   // กันพลาดตอนก๊อปมาวาง: ช่องว่าง/ขึ้นบรรทัดใหม่/เครื่องหมายคำพูดครอบ/คำว่า DISCORD_TOKEN= ติดมาด้วย
   const token = rawToken.trim().replace(/^DISCORD_TOKEN=/, "").replace(/^["']|["']$/g, "");
   console.log(`[Discord] กำลังล็อกอิน... (โทเค็นยาว ${token.length} ตัวอักษร)`);
+  const connectCheck = require("./utils/connectCheck");
+  connectCheck.checkDiscord(token);
+  connectCheck.watchLogin(client);
   client.login(token).catch((err) => {
     console.error("❌ ล็อกอิน Discord ไม่สำเร็จ:", err.code || "", err.message);
     if (/token/i.test(err.message)) console.error("→ โทเค็นไม่ถูกต้อง/ถูกรีเซ็ตไปแล้ว: ไปที่ Developer Portal > Bot > Reset Token แล้วใส่ค่าใหม่ใน Render (DISCORD_TOKEN)");
